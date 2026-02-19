@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring AI RAG 测试界面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input[type="file"], input[type="text"], textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        textarea {
+            height: 100px;
+            resize: vertical;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+            background-color: #f8f9fa;
+            border-left: 4px solid #007bff;
+        }
+        .result h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .loading {
+            text-align: center;
+            color: #666;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .success {
+            border-left-color: #28a745;
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 Spring AI RAG 应用测试</h1>
+        
+        <div class="form-group">
+            <label for="fileInput">上传文档:</label>
+            <input type="file" id="fileInput" accept=".pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.html,.xml">
+        </div>
+        
+        <div class="form-group">
+            <label for="queryInput">提问:</label>
+            <textarea id="queryInput" placeholder="请输入您的问题..."></textarea>
+        </div>
+        
+        <button onclick="processQuery()" id="queryBtn">提交查询</button>
+        <button onclick="getStatus()" id="statusBtn">系统状态</button>
+        <button onclick="clearKnowledgeBase()" id="clearBtn">清空知识库</button>
+        
+        <div id="result" class="result" style="display: none;"></div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8080/api/rag';
+        
+        async function processQuery() {
+            const fileInput = document.getElementById('fileInput');
+            const queryInput = document.getElementById('queryInput');
+            const resultDiv = document.getElementById('result');
+            const queryBtn = document.getElementById('queryBtn');
+            
+            const query = queryInput.value.trim();
+            const file = fileInput.files[0];
+            
+            if (!query) {
+                showResult('请输入问题', 'error');
+                return;
+            }
+            
+            // 显示加载状态
+            showLoading();
+            queryBtn.disabled = true;
+            
+            try {
+                let response;
+                
+                if (file) {
+                    // 有文件上传的情况
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('query', query);
+                    
+                    response = await fetch(`${API_BASE}/query-with-document`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                } else {
+                    // 仅查询的情况
+                    response = await fetch(`${API_BASE}/query`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ query: query })
+                    });
+                }
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult(`
+                        <h3>คำตอบ:</h3>
+                        <p>${data.answer}</p>
+                        ${data.relevantDocuments && data.relevantDocuments.length > 0 ? 
+                            `<h4>相关文档 (${data.relevantDocuments.length}个):</h4>
+                             ${data.relevantDocuments.map((doc, index) => 
+                                `<div style="margin: 10px 0; padding: 10px; background: white; border-radius: 5px;">
+                                    <strong>文档 ${index + 1}:</strong> ${doc.metadata.fileName || '未知文件'}<br>
+                                    <small>${doc.content.substring(0, 200)}...</small>
+                                </div>`
+                             ).join('')}` : ''
+                        }
+                        <div class="stats">
+                            <span>处理时间: ${data.processingTimeMs} ms</span>
+                            <span>时间: ${new Date(data.timestamp).toLocaleString()}</span>
+                        </div>
+                    `, 'success');
+                } else {
+                    showResult(`错误: ${data.message || '请求失败'}`, 'error');
+                }
+                
+            } catch (error) {
+                showResult(`网络错误: ${error.message}`, 'error');
+            } finally {
+                queryBtn.disabled = false;
+            }
+        }
+        
+        async function getStatus() {
+            try {
+                showLoading();
+                const response = await fetch(`${API_BASE}/status`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showResult(`
+                        <h3>系统状态</h3>
+                        <p><strong>嵌入服务:</strong> ${data.embeddingServiceHealthy ? '✅ 正常' : '❌ 异常'}</p>
+                        <p><strong>向量存储:</strong> ${data.vectorStoreHealthy ? '✅ 正常' : '❌ 异常'}</p>
+                        <p><strong>文档总数:</strong> ${data.totalDocuments}</p>
+                        <p><strong>最后更新:</strong> ${new Date(data.lastUpdated).toLocaleString()}</p>
+                    `, 'success');
+                } else {
+                    showResult('无法获取系统状态', 'error');
+                }
+            } catch (error) {
+                showResult(`网络错误: ${error.message}`, 'error');
+            }
+        }
+        
+        async function clearKnowledgeBase() {
+            if (!confirm('确定要清空知识库吗？此操作不可恢复！')) {
+                return;
+            }
+            
+            try {
+                showLoading();
+                const response = await fetch(`${API_BASE}/clear`, {
+                    method: 'DELETE'
+                });
+                
+                if (response.ok) {
+                    const message = await response.text();
+                    showResult(message, 'success');
+                } else {
+                    const error = await response.text();
+                    showResult(`错误: ${error}`, 'error');
+                }
+            } catch (error) {
+                showResult(`网络错误: ${error.message}`, 'error');
+            }
+        }
+        
+        function showLoading() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<div class="loading">处理中，请稍候...</div>';
+            resultDiv.className = 'result';
+            resultDiv.style.display = 'block';
+        }
+        
+        function showResult(content, type = 'success') {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = content;
+            resultDiv.className = `result ${type}`;
+            resultDiv.style.display = 'block';
+        }
+        
+        // 页面加载完成后检查系统状态
+        window.onload = function() {
+            setTimeout(() => {
+                getStatus();
+            }, 1000);
+        };
+    </script>
+</body>
+</html>
