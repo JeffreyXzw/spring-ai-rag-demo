@@ -225,7 +225,7 @@ spec:
 
 ## 贡献指南
 
-欢迎提交Issue和Pull Request来改进项目！
+欢迎提交Issue和Pull Request来改进项目！谢谢
 
 ## 许可证
 
